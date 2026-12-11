@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wealth"><meta name="theme-color" content="#1f4e79">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
+<title>Wealth</title>
+<style>
+body{margin:0;font-family:-apple-system,Segoe UI,Arial,sans-serif;background:#1f4e79;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:env(safe-area-inset-top) 24px env(safe-area-inset-bottom)}
+.box{width:100%;max-width:360px}h1{font-size:22px;margin:8px 0}p{font-size:14px;opacity:.85;line-height:1.45}
+input{width:100%;box-sizing:border-box;font-size:22px;letter-spacing:3px;text-align:center;padding:12px;border-radius:10px;border:0;margin:6px 0;text-transform:uppercase}
+input.n{font-size:16px;letter-spacing:0;text-transform:none}
+button{width:100%;font-size:17px;font-weight:600;padding:13px;border-radius:12px;border:0;background:#fff;color:#1f4e79;margin-top:10px}
+.err{color:#fecaca;min-height:20px;font-size:14px;margin-top:6px}a{color:#fff}
+</style></head><body><div class="box" id="box"><p>Loading…</p></div>
+<script>
+// Home-screen shell for the Wealth tracker.
+// 1. First open: pair this phone with a one-time code from the browser version (More → Home-screen app).
+// 2. Then it loads the app screens from your Google app, keeps a copy here, and opens from that copy next time.
+// Your data is never stored in these files; it stays in your Google Sheet.
+var RELAY = 'https://script.google.com/macros/s/AKfycbx3o-T9H-7fTlnOGW5gWy9ykQs3-G2ZmwUcytvKj-Pj8j2T153AUjF0hLk1xXzNwMscPw/exec';
+var KEY = 'shKey', UI = 'shUi';
+
+function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+
+// Runs inside the app page: stands in for google.script.run and sends each call to the relay.
+function shim(RELAY, KEY, UI) {
+  function post(body) {
+    body.key = localStorage.getItem(KEY);
+    return fetch(RELAY, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+      .catch(function () { throw new Error('No connection. Check internet and try again.'); })
+      .then(function (r) { return r.json(); })
+      .then(function (o) { if (!o.ok) throw new Error(o.error); return o.res; });
+  }
+  function unpaired(e) { if (String(e && e.message) !== 'UNPAIRED') return false; localStorage.removeItem(KEY); location.reload(); return true; }
+  function Runner(ok, fail) { this.ok = ok; this.fail = fail; }
+  Runner.prototype.withSuccessHandler = function (f) { return new Runner(f, this.fail); };
+  Runner.prototype.withFailureHandler = function (f) { return new Runner(this.ok, f); };
+  ['rpc', 'pinStatus', 'pinUnlock', 'pinSet', 'pinLogout'].forEach(function (fn) {
+    Runner.prototype[fn] = function () {
+      var ok = this.ok, fail = this.fail, args = [].slice.call(arguments);
+      post({ op: 'call', fn: fn, args: args }).then(function (r) { if (ok) ok(r); }, function (e) { if (!unpaired(e) && fail) fail(e); });
+    };
+  });
+  window.google = { script: { run: new Runner(null, null) } };
+  function saveUi(r) { if (r && r.html) localStorage.setItem(UI, JSON.stringify({ build: r.build, html: r.html })); }
+  window.__SHELL__ = {
+    update: function () { post({ op: 'ui' }).then(function (r) { saveUi(r); location.reload(); }, function (e) { if (!unpaired(e)) alert(e.message); }); }
+  };
+  // Quietly fetch newer screens for the next open.
+  var have = null; try { have = JSON.parse(localStorage.getItem(UI)).build; } catch (e) { }
+  setTimeout(function () { post({ op: 'ui', have: have }).then(function (r) { if (!r.same) saveUi(r); }, unpaired); }, 3000);
+}
+
+function show(html) {
+  var head = '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">' +
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Wealth">' +
+    '<link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest"><title>Wealth</title>' +
+    '<script>(' + shim.toString() + ')(' + JSON.stringify(RELAY) + ',' + JSON.stringify(KEY) + ',' + JSON.stringify(UI) + ');<\/script>';
+  html = html.replace('<head>', '<head>' + head);
+  document.open(); document.write(html); document.close();
+}
+
+function post(body) {
+  return fetch(RELAY, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+    .catch(function () { throw new Error('No connection. Check internet and try again.'); })
+    .then(function (r) { return r.json(); })
+    .then(function (o) { if (!o.ok) throw new Error(o.error); return o.res; });
+}
+
+function start() {
+  var c = null; try { c = JSON.parse(ls(UI) || 'null'); } catch (e) { }
+  if (c && c.html) return show(c.html);
+  $('box').innerHTML = '<p>Loading the app…</p>';
+  post({ op: 'ui', key: ls(KEY) }).then(function (r) { ls(UI, JSON.stringify({ build: r.build, html: r.html })); show(r.html); }, function (e) {
+    if (e.message === 'UNPAIRED') { ls(KEY, null); return pairScreen('This phone is not paired any more. Get a new code.'); }
+    $('box').innerHTML = '<h1>Could not load</h1><p>' + esc(e.message) + '</p><button onclick="start()">Try again</button>';
+  });
+}
+
+function pairScreen(msg) {
+  var ios = /iPhone|iPad/.test(navigator.userAgent), installed = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  if (ios && !installed && !ls('shBrowserOk')) {
+    $('box').innerHTML = '<h1>Add to Home Screen first</h1><p>Tap the Share button <b>⬆︎</b> → <b>Add to Home Screen</b>. Then open <b>Wealth</b> from your home screen and pair it there.</p>' +
+      '<p><a href="#" onclick="ls(\'shBrowserOk\',\'1\');pairScreen();return false">Use it in the browser instead</a></p>';
+    return;
+  }
+  $('box').innerHTML = '<h1>Pair this phone</h1><p>In the browser version of the app: <b>More → Home-screen app → Get pairing code</b>. Type the code here.</p>' +
+    '<input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="CODE">' +
+    '<input id="nm" class="n" maxlength="40" value="' + (ios ? 'iPhone' : 'Phone') + '" placeholder="Name of this device">' +
+    '<div class="err" id="err">' + esc(msg || '') + '</div><button id="go">Pair</button>';
+  $('go').onclick = function () {
+    var code = $('code').value.trim().toUpperCase();
+    if (code.length !== 8) { $('err').textContent = 'The code has 8 letters/digits.'; return; }
+    $('go').disabled = true; $('err').textContent = '';
+    post({ op: 'pair', code: code, name: $('nm').value.trim() }).then(function (r) { ls(KEY, r.key); start(); }, function (e) { $('go').disabled = false; $('err').textContent = e.message; });
+  };
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
+if (RELAY.indexOf('__RELAY') >= 0) $('box').innerHTML = '<h1>Not set up</h1><p>The relay link is missing in index.html.</p>';
+else if (ls(KEY)) start();
+else pairScreen();
+</script></body></html>
