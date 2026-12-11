@@ -101,7 +101,13 @@ function pairScreen(msg) {
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
-if (RELAY.indexOf('__RELAY') >= 0) $('box').innerHTML = '<h1>Not set up</h1><p>The relay link is missing in index.html.</p>';
-else if (ls(KEY)) start();
-else pairScreen();
+// Start only after this page has finished loading. Swapping in the app while the page is still loading
+// would add the app to this page instead of replacing it, and this page's centred styles would leak in.
+function boot() {
+  if (RELAY.indexOf('__RELAY') >= 0) $('box').innerHTML = '<h1>Not set up</h1><p>The relay link is missing in index.html.</p>';
+  else if (ls(KEY)) start();
+  else pairScreen();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 0); });
+else setTimeout(boot, 0);
 </script></body></html>
